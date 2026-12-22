@@ -88,7 +88,7 @@ router.get(
   requireAdmin,
   asyncHandler(async (req, res) => {
     const data = await ServiceRequest.aggregate([
-      { $match: { status: { $ne: 'Resolved' } } },
+      { $match: { status: { $in: ['Submitted', 'Assigned', 'In Progress'] } } },
       { $group: { _id: '$category', count: { $sum: 1 } } },
       { $project: { _id: 0, category: '$_id', count: 1 } },
       { $sort: { category: 1 } },
@@ -104,8 +104,13 @@ router.get(
     const request = await ServiceRequest.findById(req.params.id);
     if (!request) return res.status(404).json({ message: 'Request not found' });
 
+    if (!isOwnerOrAdmin(req.user, request)) {
+      return res.status(403).json({ message: 'You can only view your own requests' });
+    }
+
     res.json({ request });
   })
+ 
 );
 
 // PUT /api/requests/:id - edit category / description / priority
@@ -149,7 +154,7 @@ router.patch(
 
     if (!canTransition(request.status, status)) {
       return res
-        .status(400)
+        .status(409)
         .json({ message: `Cannot change status from "${request.status}" to "${status}"` });
     }
 
